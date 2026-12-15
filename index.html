@@ -18,7 +18,14 @@
     <header class="app-header">
         <h1>TCBox</h1>
         <p>Cost Calculator</p>
-        <span class="version">V1.0</span>
+        <div class="header-actions">
+    <span>V1.0</span>
+    <button type="button" id="settingsButton"
+            aria-label="個人設定"
+            title="個人設定">
+        ⚙
+    </button>
+</div>
     </header>
 
     <form id="calculator">
@@ -50,9 +57,21 @@
 
             <div class="field">
                 <label for="rate">美元匯率</label>
+            <div class="rate-control">
                 <input id="rate" type="number"
-                       min="0.01" step="any" value="32.5" required>
-            </div>
+                    min="0.01" step="any"
+                    value="32.5" required>
+                <button type="button" id="refreshRate"
+                    title="更新美元匯率"
+                    aria-label="更新美元匯率">
+            ↻
+        </button>
+    </div>
+</div>
+
+<p id="rateStatus" class="rate-status" role="status">
+    正在準備匯率資料…
+</p>
 
             <div class="field">
                 <label for="cardFee">刷卡手續費（%）</label>
@@ -235,8 +254,75 @@
     <footer>
         <p>TCBox Calculator · V1.0</p>
         <p>計算結果僅供參考，實際費用以相關收費為準。</p>
+        <p>
+            <a href="https://www.exchangerate-api.com"
+                target="_blank" rel="noopener noreferrer">
+                Rates By Exchange Rate API
+            </a>
+</p>
     </footer>
 
 </main>
+    <dialog id="settingsDialog">
+
+    <div class="dialog-header">
+        <h2>個人設定</h2>
+        <button type="button" id="closeSettings"
+                aria-label="關閉設定">×</button>
+    </div>
+
+    <p class="settings-description">
+        常用費率會自動保存在目前的瀏覽器。
+    </p>
+
+    <div class="field">
+        <label for="settingCardFee">
+            刷卡手續費（%）
+        </label>
+        <input id="settingCardFee" type="number"
+               min="0" max="100" step="any" required>
+    </div>
+
+    <div class="field">
+        <label for="settingFreight">
+            集運費率（NT$/lb）
+        </label>
+        <input id="settingFreight" type="number"
+               min="0" step="any" required>
+    </div>
+
+    <div class="field">
+        <label for="settingSalesTax">
+            海外消費稅（%）
+        </label>
+        <input id="settingSalesTax" type="number"
+               min="0" max="100" step="any" required>
+    </div>
+
+    <div class="field">
+        <label for="settingAgentShipping">
+            代購境內運費（NT$）
+        </label>
+        <input id="settingAgentShipping" type="number"
+               min="0" step="any" required>
+    </div>
+
+    <p id="settingsStatus" role="status"></p>
+
+    <button type="button" id="saveSettings"
+            class="primary-button">
+        儲存設定
+    </button>
+
+    <button type="button" id="restoreSettings"
+            class="secondary-button">
+        恢復原廠設定
+    </button>
+
+    <p class="settings-description">
+        設定僅保存在此裝置的瀏覽器，
+        不會同步至其他裝置。
+    </p>
+    </dialog>
 </body>
 </html>
