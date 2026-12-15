@@ -9,6 +9,30 @@
           content="TCBox 自購 vs 代購成本計算機">
 
     <title>TCBox Calculator</title>
+    <!-- PWA Manifest -->
+
+    <link rel="manifest" href="./manifest.json">
+
+    <!-- Application Icons -->
+
+    <link rel="icon"
+          type="image/png"
+          href="./icon-192.png">
+    
+    <link rel="apple-touch-icon"
+          sizes="180x180"
+          href="./apple-touch-icon.png">
+    
+    <!-- iOS Standalone Mode -->
+    
+    <meta name="apple-mobile-web-app-capable"
+          content="yes">
+    
+    <meta name="apple-mobile-web-app-status-bar-style"
+          content="default">
+    
+    <meta name="apple-mobile-web-app-title"
+          content="TCBox">
 
     <link rel="stylesheet" href="./style.css?v=1.0.4.1">
     <script>
@@ -417,7 +441,8 @@
 
     <footer>
         <p>TCBox Calculator · V1.0</p>
-        <p>Build 1.0.4.1</p>
+        <p>Build 1.0.5</p> 
+        <p id="pwaStatus" role="status">     正在準備離線功能… </p>
         <p>計算結果僅供參考，實際費用以相關收費為準。</p>
         <p>
             <a href="https://www.exchangerate-api.com"
