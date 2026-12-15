@@ -4,6 +4,35 @@ const $ = id => document.getElementById(id);
 
 const form = $("calculator");
 
+const SETTINGS_KEY = "tcbox-calculator-settings-v1";
+const RATE_KEY = "tcbox-calculator-rate-v1";
+
+const RATE_API = "https://open.er-api.com/v6/latest/USD";
+
+const CACHE_DURATION = 24 * 60 * 60 * 1000;
+
+// ========================================
+// Factory settings
+// ========================================
+
+const factorySettings = {
+    cardFee: 1.5,
+    freight: 170,
+    fuelFee: 10,
+    salesTax: 0,
+    agentShipping: 60,
+    premium: 0
+};
+
+const settingMap = {
+    cardFee: "settingCardFee",
+    freight: "settingFreight",
+    fuelFee: "settingFuelFee",
+    salesTax: "settingSalesTax",
+    agentShipping: "settingAgentShipping",
+    premium: "settingPremium"
+};
+
 const inputIds = [
     "quantity",
     "price",
@@ -11,16 +40,24 @@ const inputIds = [
     "cardFee",
     "weight",
     "freight",
+    "fuelFee",
     "salesTax",
     "foreignShipping",
     "localShipping",
     "importFee",
     "agentPrice",
     "agentShipping",
-    "agentOther"
+    "agentOther",
+    "premium"
 ];
 
+// ========================================
+// Utilities
+// ========================================
+
 const number = id => Number($(id).value);
+
+const cents = value => Math.round(value * 100);
 
 const twd = value =>
     "NT$ " + Math.round(value).toLocaleString("en-US");
@@ -31,18 +68,26 @@ const usd = value =>
         maximumFractionDigits: 2
     });
 
+const decimal = value =>
+    value.toLocaleString("en-US", {
+        maximumFractionDigits: 4
+    });
+
 function display(id, value) {
     $(id).textContent = value;
 }
 
-function validateInputs() {
-    return inputIds.every(id => {
-        const input = $(id);
+function validInput(id) {
 
-        return input.value.trim() !== "" &&
-               Number.isFinite(Number(input.value)) &&
-               input.validity.valid;
-    });
+    const input = $(id);
+
+    return input.value.trim() !== "" &&
+           Number.isFinite(Number(input.value)) &&
+           input.validity.valid;
+}
+
+function validateInputs() {
+    return inputIds.every(validInput);
 }
 
 function showError() {
@@ -50,26 +95,178 @@ function showError() {
     $("results").hidden = true;
 }
 
+// ========================================
+// Local storage
+// ========================================
+
+function readStorage(key) {
+    try {
+        return JSON.parse(localStorage.getItem(key));
+    } catch {
+        return null;
+    }
+}
+
+function writeStorage(key, value) {
+    try {
+        localStorage.setItem(key, JSON.stringify(value));
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+function removeStorage(key) {
+    try {
+        localStorage.removeItem(key);
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+// ========================================
+// Shipping calculation
+// ========================================
+
+function calculateShipping() {
+
+    const weight = number("weight");
+    const freight = number("freight");
+    const fuel = number("fuelFee");
+
+    const mode = $("weightMode").value;
+
+    let billedWeight;
+
+    if (mode === "actual") {
+
+        // 已知實際計費重量，不再進位。
+
+        billedWeight = weight;
+
+    } else {
+
+        // 保守估算：整磅進位。
+        // 0 lb 表示不需要集運。
+
+        billedWeight = weight === 0
+            ? 0
+            : Math.max(1, Math.ceil(weight));
+    }
+
+    const baseCost = billedWeight * freight;
+
+    const fuelCost = billedWeight * fuel;
+
+    return {
+        billedWeight,
+        combinedRate: freight + fuel,
+        baseCost,
+        fuelCost,
+        total: baseCost + fuelCost
+    };
+}
+
+function updateShippingPreview() {
+
+    const actual = $("weightMode").value === "actual";
+
+    display(
+        "weightLabel",
+        actual
+            ? "實際計費重量（lb）"
+            : "包裹總重量（lb）"
+    );
+
+    display(
+        "weightHint",
+        actual
+            ? "直接使用集運商提供的計費重量，不再進位。"
+            : "保守估算：整磅進位，最低 1 lb；0 lb 表示無集運費。"
+    );
+
+    const warning = $("weightWarning");
+
+    warning.hidden = true;
+
+    if (!["weight", "freight", "fuelFee"].every(validInput)) {
+
+        display("billedWeight", "—");
+        display("combinedFreight", "—");
+        display("shippingTotal", "—");
+
+        return null;
+    }
+
+    const shipping = calculateShipping();
+
+    if (!Number.isFinite(shipping.total)) {
+
+        display("billedWeight", "—");
+        display("combinedFreight", "—");
+        display("shippingTotal", "—");
+
+        return null;
+    }
+
+    display(
+        "billedWeight",
+        decimal(shipping.billedWeight) + " lb"
+    );
+
+    display(
+        "combinedFreight",
+        twd(shipping.combinedRate) + "/lb"
+    );
+
+    display("shippingTotal", twd(shipping.total));
+
+    if (number("weight") > 22) {
+
+        warning.hidden = false;
+
+        warning.textContent =
+            "重量超過 22 lb，請確認是否需要拆單或適用特殊運送方案。";
+
+    } else if (
+        actual &&
+        number("weight") > 0 &&
+        number("weight") < 1
+    ) {
+
+        warning.hidden = false;
+
+        warning.textContent =
+            "計費重量低於 1 lb，請確認集運商實際最低收費。";
+    }
+
+    return shipping;
+}
+
+// ========================================
+// Core calculator
+// ========================================
+
 function calculate() {
 
-    // 驗證輸入資料
+    // 即使其他商品欄位尚未填寫，
+    // 集運費仍可獨立顯示。
 
-    if (!validateInputs()) {
+    const shipping = updateShippingPreview();
+
+    if (!validateInputs() || !shipping) {
         showError();
         return;
     }
-
-    // 基本參數
 
     const quantity = number("quantity");
 
     const price = number("price");
     const rate = number("rate");
+
     const cardFeeRate = number("cardFee") / 100;
     const salesTaxRate = number("salesTax") / 100;
-
-    const weight = number("weight");
-    const freightRate = number("freight");
 
     const foreignShipping = number("foreignShipping");
     const localShipping = number("localShipping");
@@ -79,7 +276,9 @@ function calculate() {
     const agentShipping = number("agentShipping");
     const agentOther = number("agentOther");
 
-    // 海外自購成本
+    const premium = number("premium");
+
+    // Overseas self-purchase
 
     const productTotalUSD = price * quantity;
 
@@ -97,22 +296,19 @@ function calculate() {
     const cardFeeTWD =
         checkoutTWD * cardFeeRate;
 
-    const freightTWD =
-        weight * freightRate;
-
     const selfOther =
         localShipping + importFee;
 
     const selfTotal =
         checkoutTWD +
         cardFeeTWD +
-        freightTWD +
+        shipping.total +
         selfOther;
 
     const selfAverage =
         selfTotal / quantity;
 
-    // 委託代購成本
+    // Purchasing agent
 
     const agentProductTotal =
         agentPrice * quantity;
@@ -126,7 +322,7 @@ function calculate() {
     const agentAverage =
         agentTotal / quantity;
 
-    // 成本比較
+    // Actual cost comparison
 
     const difference =
         Math.abs(selfTotal - agentTotal);
@@ -142,13 +338,30 @@ function calculate() {
     const averageDifference =
         difference / quantity;
 
-    // 代購單盒平衡報價
+    // Price thresholds
 
     const breakEven =
         (selfTotal - agentExtra) / quantity;
 
-    if (![selfTotal, agentTotal, difference,
-          breakEven].every(Number.isFinite)) {
+    const acceptableTotal =
+        selfTotal + premium;
+
+    const acceptablePrice =
+        (acceptableTotal - agentExtra) / quantity;
+
+    const actualPremium =
+        Math.max(0, agentTotal - selfTotal);
+
+    if (![
+        selfTotal,
+        agentTotal,
+        difference,
+        breakEven,
+        acceptableTotal,
+        acceptablePrice,
+        savingRate
+    ].every(Number.isFinite)) {
+
         showError();
         return;
     }
@@ -156,11 +369,10 @@ function calculate() {
     $("errorMessage").hidden = true;
     $("results").hidden = false;
 
-    // 判斷較便宜的購買方式
-    // 以小數點後兩位作為比較精度
+    // Compare to two decimal places
 
-    const selfCents = Math.round(selfTotal * 100);
-    const agentCents = Math.round(agentTotal * 100);
+    const selfCents = cents(selfTotal);
+    const agentCents = cents(agentTotal);
 
     const selfCheaper = selfCents < agentCents;
     const agentCheaper = agentCents < selfCents;
@@ -173,7 +385,7 @@ function calculate() {
         winner = "委託代購較便宜";
     }
 
-    // 更新總成本
+    // Display results
 
     display("selfTotal", twd(selfTotal));
     display("agentTotal", twd(agentTotal));
@@ -184,23 +396,38 @@ function calculate() {
     display("agentAverage",
         "單盒 " + twd(agentAverage));
 
-    // 更新比較結果
-
     display("winner", winner);
+
     display("difference", twd(difference));
 
     display("savingRate",
         "節省比例 " + savingRate.toFixed(2) + "%");
 
-    display("breakEven",
-        breakEven < 0
-            ? "無可行的非負報價"
-            : twd(breakEven));
-
     display("averageDifference",
         "平均每盒價差 " + twd(averageDifference));
 
-    // 更新結果卡片樣式
+    // Round thresholds down to whole TWD,
+    // avoiding a displayed limit above the actual limit.
+
+    display(
+        "breakEven",
+        breakEven < 0
+            ? "無可行報價"
+            : twd(Math.floor(breakEven))
+    );
+
+    display(
+        "acceptablePrice",
+        acceptablePrice < 0
+            ? "無可行報價"
+            : twd(Math.floor(acceptablePrice))
+    );
+
+    display("actualPremium", twd(actualPremium));
+    display("allowedPremium", twd(premium));
+    display("acceptableTotal", twd(acceptableTotal));
+
+    // Highlight cheaper option
 
     $("selfBox").classList.toggle(
         "cheaper", selfCheaper
@@ -210,7 +437,7 @@ function calculate() {
         "cheaper", agentCheaper
     );
 
-    // 更新成本比較長條圖
+    // Comparison bars
 
     $("selfBar").style.width =
         (maxCost > 0
@@ -230,119 +457,114 @@ function calculate() {
         "cheaper", agentCheaper
     );
 
-    // 更新成本明細
+    // Purchase decision
+
+    updateDecision(
+        selfTotal,
+        agentTotal,
+        acceptableTotal
+    );
+
+    // Calculation details
 
     display("detailProduct", usd(productTotalUSD));
     display("detailTax", usd(salesTaxUSD));
     display("detailCheckout", usd(checkoutUSD));
     display("detailTWD", twd(checkoutTWD));
     display("detailCardFee", twd(cardFeeTWD));
-    display("detailFreight", twd(freightTWD));
+
+    display("detailFreightBase",
+        twd(shipping.baseCost));
+
+    display("detailFuel",
+        twd(shipping.fuelCost));
+
+    display("detailFreight",
+        twd(shipping.total));
+
     display("detailSelfOther", twd(selfOther));
-    display("detailAgentProduct", twd(agentProductTotal));
+
+    display("detailAgentProduct",
+        twd(agentProductTotal));
+
     display("detailAgentOther", twd(agentExtra));
 }
 
-// 即時自動計算
-
-form.addEventListener("input", calculate);
-
-form.addEventListener("submit", event => {
-    event.preventDefault();
-});
-
-// 購買數量減少
-
-$("minus").addEventListener("click", () => {
-    const current = number("quantity");
-
-    $("quantity").value =
-        Math.max(1, Math.floor(current || 1) - 1);
-
-    calculate();
-});
-
-// 購買數量增加
-
-$("plus").addEventListener("click", () => {
-    const current = number("quantity");
-
-    $("quantity").value =
-        Math.max(1, Math.floor(current || 0) + 1);
-
-    calculate();
-});
-
-// 重設計算機
-
-form.addEventListener("reset", () => {
-    setTimeout(() => {
-        $("extraDetails").open = false;
-        calculate();
-    }, 0);
-});
-
-// 初始化
-
-calculate();
 // ========================================
-// STEP 004 - Personal Settings
+// Purchase decision
 // ========================================
 
-const SETTINGS_KEY = "tcbox-calculator-settings-v1";
-const RATE_KEY = "tcbox-calculator-rate-v1";
+function updateDecision(
+    selfTotal,
+    agentTotal,
+    acceptableTotal
+) {
 
-const factorySettings = {
-    cardFee: 1.5,
-    freight: 170,
-    salesTax: 0,
-    agentShipping: 60
-};
+    const self = cents(selfTotal);
+    const agent = cents(agentTotal);
+    const limit = cents(acceptableTotal);
 
-const settingMap = {
-    cardFee: "settingCardFee",
-    freight: "settingFreight",
-    salesTax: "settingSalesTax",
-    agentShipping: "settingAgentShipping"
-};
+    let title;
+    let message;
+    let overLimit = false;
 
-function readStorage(key) {
-    try {
-        return JSON.parse(localStorage.getItem(key));
-    } catch {
-        return null;
+    if (agent < self) {
+
+        title = "代購本身較便宜";
+
+        message =
+            "選擇代購可實際節省 " +
+            twd(selfTotal - agentTotal) + "。";
+
+    } else if (agent === self) {
+
+        title = "兩者實際成本相同";
+
+        message =
+            "可依便利性、物流及個人偏好選擇。";
+
+    } else if (agent <= limit) {
+
+        title = "代購仍在可接受範圍";
+
+        message =
+            "代購多支付 " +
+            twd(agentTotal - selfTotal) +
+            "，未超過個人溢價上限。";
+
+    } else {
+
+        title = "建議優先考慮自購";
+
+        message =
+            "代購超出個人接受上限 " +
+            twd(agentTotal - acceptableTotal) +
+            "。";
+
+        overLimit = true;
     }
+
+    display("decisionTitle", title);
+    display("decisionText", message);
+
+    $("decisionBox").classList.toggle(
+        "over-limit", overLimit
+    );
 }
 
-function writeStorage(key, value) {
-    try {
-        localStorage.setItem(
-            key,
-            JSON.stringify(value)
-        );
-        return true;
-    } catch {
-        return false;
-    }
-}
-
-function removeStorage(key) {
-    try {
-        localStorage.removeItem(key);
-        return true;
-    } catch {
-        return false;
-    }
-}
+// ========================================
+// Personal settings
+// ========================================
 
 function loadSettings() {
 
     const stored = readStorage(SETTINGS_KEY);
+
     const result = { ...factorySettings };
 
     for (const key of Object.keys(factorySettings)) {
 
-        const value = stored?.[key];
+        const value = stored ? stored[key] : null;
 
         const valid =
             typeof value === "number" &&
@@ -369,9 +591,6 @@ function applySettings() {
 
         $(key).value = personalSettings[key];
 
-        // 重設計算機時恢復個人設定，
-        // 而非固定的原廠數值。
-
         $(key).defaultValue =
             personalSettings[key];
     }
@@ -381,21 +600,19 @@ function applySettings() {
 
 function savePersonalSettings() {
 
-    const success = writeStorage(
+    for (const key of Object.keys(personalSettings)) {
+
+        $(key).defaultValue =
+            personalSettings[key];
+    }
+
+    return writeStorage(
         SETTINGS_KEY,
         personalSettings
     );
-
-    for (const key of Object.keys(personalSettings)) {
-        $(key).defaultValue = personalSettings[key];
-    }
-
-    return success;
 }
 
-// 開啟設定視窗
-
-$("settingsButton").addEventListener("click", () => {
+function openSettings() {
 
     for (const key of Object.keys(settingMap)) {
 
@@ -403,34 +620,39 @@ $("settingsButton").addEventListener("click", () => {
             personalSettings[key];
     }
 
-    $("settingsStatus").textContent = "";
-    $("settingsDialog").showModal();
-});
+    display("settingsStatus", "");
 
-// 關閉設定視窗
+    const dialog = $("settingsDialog");
 
-$("closeSettings").addEventListener("click", () => {
-    $("settingsDialog").close();
-});
+    if (typeof dialog.showModal === "function") {
+        dialog.showModal();
+    } else {
+        dialog.setAttribute("open", "");
+    }
+}
 
-// 儲存設定
+function closeSettings() {
 
-$("saveSettings").addEventListener("click", () => {
+    const dialog = $("settingsDialog");
+
+    if (typeof dialog.close === "function") {
+        dialog.close();
+    } else {
+        dialog.removeAttribute("open");
+    }
+}
+
+function saveSettingsFromDialog() {
 
     const valid = Object.values(settingMap)
-        .every(id => {
-
-            const input = $(id);
-
-            return input.value.trim() !== "" &&
-                   Number.isFinite(Number(input.value)) &&
-                   input.validity.valid;
-        });
+        .every(validInput);
 
     if (!valid) {
 
-        $("settingsStatus").textContent =
-            "請確認所有設定數值皆有效。";
+        display(
+            "settingsStatus",
+            "請確認所有設定數值皆有效。"
+        );
 
         return;
     }
@@ -438,7 +660,7 @@ $("saveSettings").addEventListener("click", () => {
     for (const key of Object.keys(settingMap)) {
 
         personalSettings[key] =
-            Number($(settingMap[key]).value);
+            number(settingMap[key]);
     }
 
     const success = savePersonalSettings();
@@ -446,22 +668,23 @@ $("saveSettings").addEventListener("click", () => {
     applySettings();
 
     if (success) {
-        $("settingsDialog").close();
+
+        closeSettings();
+
     } else {
-        $("settingsStatus").textContent =
-            "已套用，但瀏覽器無法永久保存設定。";
+
+        display(
+            "settingsStatus",
+            "已套用，但瀏覽器無法永久保存設定。"
+        );
     }
-});
+}
 
-// 恢復原廠設定
+function restoreFactorySettings() {
 
-$("restoreSettings").addEventListener("click", () => {
-
-    const confirmed = window.confirm(
-        "確定恢復原廠費率設定？"
-    );
-
-    if (!confirmed) return;
+    if (!window.confirm("確定恢復原廠費率設定？")) {
+        return;
+    }
 
     personalSettings = { ...factorySettings };
 
@@ -475,50 +698,26 @@ $("restoreSettings").addEventListener("click", () => {
             personalSettings[key];
     }
 
-    $("settingsStatus").textContent = success
-        ? "已恢復原廠設定。"
-        : "已恢復本次設定，但無法清除儲存資料。";
-});
-
-// 主畫面修改常用費率時自動保存
-
-for (const key of Object.keys(factorySettings)) {
-
-    $(key).addEventListener("change", () => {
-
-        const input = $(key);
-
-        if (
-            input.value.trim() !== "" &&
-            input.validity.valid &&
-            Number.isFinite(Number(input.value))
-        ) {
-
-            personalSettings[key] =
-                Number(input.value);
-
-            savePersonalSettings();
-        }
-    });
+    display(
+        "settingsStatus",
+        success
+            ? "已恢復原廠設定。"
+            : "已恢復本次設定，但無法清除儲存資料。"
+    );
 }
 
-
 // ========================================
-// STEP 004 - Exchange Rate
+// Exchange rate
 // ========================================
-
-const RATE_API =
-    "https://open.er-api.com/v6/latest/USD";
-
-const CACHE_DURATION =
-    24 * 60 * 60 * 1000;
 
 let rateRequestRunning = false;
 let rateEditVersion = 0;
+let lastKnownRate = null;
 
 function getCachedRate() {
 
-    const cache = readStorage(RATE_KEY);
+    const cache =
+        lastKnownRate || readStorage(RATE_KEY);
 
     if (
         cache &&
@@ -552,12 +751,75 @@ function applyExchangeRate(cache, prefix) {
     $("rate").value = rate;
     $("rate").defaultValue = rate;
 
-    $("rateStatus").textContent =
+    display(
+        "rateStatus",
         prefix +
         "｜資料日期：" +
-        formatRateDate(cache.updatedAt);
+        formatRateDate(cache.updatedAt)
+    );
 
     calculate();
+}
+
+// Timeout covers both HTTP request and JSON parsing.
+
+async function requestRateData() {
+
+    const controller =
+        typeof AbortController === "function"
+            ? new AbortController()
+            : null;
+
+    let timer;
+
+    try {
+
+        const request = async () => {
+
+            const options = {
+                cache: "no-store"
+            };
+
+            if (controller) {
+                options.signal = controller.signal;
+            }
+
+            const response = await fetch(
+                RATE_API,
+                options
+            );
+
+            if (!response.ok) {
+                throw new Error(
+                    "HTTP " + response.status
+                );
+            }
+
+            return await response.json();
+        };
+
+        const timeout = new Promise((resolve, reject) => {
+
+            timer = setTimeout(() => {
+
+                if (controller) {
+                    controller.abort();
+                }
+
+                reject(new Error("匯率連線逾時"));
+
+            }, 8000);
+        });
+
+        return await Promise.race([
+            request(),
+            timeout
+        ]);
+
+    } finally {
+
+        clearTimeout(timer);
+    }
 }
 
 async function refreshExchangeRate(force = false) {
@@ -566,14 +828,12 @@ async function refreshExchangeRate(force = false) {
 
     const cached = getCachedRate();
 
-    // 24 小時內優先使用快取，
-    // 避免每次開啟網站都呼叫 API。
-
-    if (
-        !force &&
+    const freshCache =
         cached &&
-        Date.now() - cached.savedAt < CACHE_DURATION
-    ) {
+        Date.now() >= cached.savedAt &&
+        Date.now() - cached.savedAt < CACHE_DURATION;
+
+    if (!force && freshCache) {
 
         applyExchangeRate(cached, "參考匯率");
         return;
@@ -585,48 +845,38 @@ async function refreshExchangeRate(force = false) {
 
     $("refreshRate").disabled = true;
 
-    $("rateStatus").textContent =
-        "正在取得最新匯率…";
-
-    const controller = new AbortController();
-
-    const timeout = setTimeout(
-        () => controller.abort(),
-        8000
+    display(
+        "rateStatus",
+        "正在取得最新參考匯率…"
     );
 
     try {
 
-        const response = await fetch(RATE_API, {
-            signal: controller.signal
-        });
+        const data = await requestRateData();
 
-        if (!response.ok) {
-            throw new Error("HTTP error");
-        }
-
-        const data = await response.json();
-
-        const rate = data.rates?.TWD;
+        const rate =
+            data && data.rates
+                ? data.rates.TWD
+                : null;
 
         if (
+            !data ||
             data.result !== "success" ||
             !Number.isFinite(rate) ||
             rate <= 0
         ) {
-            throw new Error("Invalid rate");
+            throw new Error("Invalid rate data");
         }
 
         const cache = {
-            rate: rate,
+            rate,
             updatedAt: data.time_last_update_unix,
             savedAt: Date.now()
         };
 
-        writeStorage(RATE_KEY, cache);
+        lastKnownRate = cache;
 
-        // 如果使用者在取得匯率期間
-        // 已手動修改數值，不強制覆蓋。
+        writeStorage(RATE_KEY, cache);
 
         if (rateEditVersion === editVersion) {
 
@@ -637,16 +887,25 @@ async function refreshExchangeRate(force = false) {
             $("rate").defaultValue =
                 Number(cache.rate.toFixed(4));
 
-            $("rateStatus").textContent =
-                "目前使用手動輸入匯率";
+            display(
+                "rateStatus",
+                "目前使用手動輸入匯率"
+            );
         }
 
     } catch (error) {
 
+        console.warn(
+            "TCBox exchange rate:",
+            error
+        );
+
         if (rateEditVersion !== editVersion) {
 
-            $("rateStatus").textContent =
-                "目前使用手動輸入匯率";
+            display(
+                "rateStatus",
+                "目前使用手動輸入匯率"
+            );
 
         } else if (cached) {
 
@@ -657,13 +916,13 @@ async function refreshExchangeRate(force = false) {
 
         } else {
 
-            $("rateStatus").textContent =
-                "無法取得匯率，請手動確認或輸入";
+            display(
+                "rateStatus",
+                "無法取得匯率，目前數值僅供示範，請手動確認。"
+            );
         }
 
     } finally {
-
-        clearTimeout(timeout);
 
         rateRequestRunning = false;
 
@@ -671,29 +930,144 @@ async function refreshExchangeRate(force = false) {
     }
 }
 
-// 手動更新匯率
+// ========================================
+// Events
+// ========================================
 
-$("refreshRate").addEventListener("click", () => {
-    refreshExchangeRate(true);
-});
+function bindEvents() {
 
-// 手動輸入匯率
+    form.addEventListener("input", calculate);
 
-$("rate").addEventListener("input", () => {
+    $("weightMode").addEventListener(
+        "change", calculate
+    );
 
-    rateEditVersion++;
+    form.addEventListener("submit", event => {
+        event.preventDefault();
+    });
 
-    $("rateStatus").textContent =
-        "目前使用手動輸入匯率";
-});
+    $("minus").addEventListener("click", () => {
 
-// 重設時恢復參考匯率狀態
+        const current = number("quantity");
 
-form.addEventListener("reset", () => {
+        $("quantity").value =
+            Math.max(
+                1,
+                Math.floor(current || 1) - 1
+            );
 
-    rateEditVersion++;
+        calculate();
+    });
 
-    setTimeout(() => {
+    $("plus").addEventListener("click", () => {
+
+        const current = number("quantity");
+
+        $("quantity").value =
+            Math.max(
+                1,
+                Math.floor(current || 0) + 1
+            );
+
+        calculate();
+    });
+
+    $("settingsButton").addEventListener(
+        "click", openSettings
+    );
+
+    $("closeSettings").addEventListener(
+        "click", closeSettings
+    );
+
+    $("saveSettings").addEventListener(
+        "click", saveSettingsFromDialog
+    );
+
+    $("restoreSettings").addEventListener(
+        "click", restoreFactorySettings
+    );
+
+    // Auto-save frequently used parameters.
+
+    for (const key of Object.keys(factorySettings)) {
+
+        $(key).addEventListener("change", () => {
+
+            if (validInput(key)) {
+
+                personalSettings[key] = number(key);
+
+                savePersonalSettings();
+            }
+        });
+    }
+
+    $("refreshRate").addEventListener("click", () => {
+
+        refreshExchangeRate(true);
+    });
+
+    $("rate").addEventListener("input", () => {
+
+        rateEditVersion++;
+
+        display(
+            "rateStatus",
+            "目前使用手動輸入匯率"
+        );
+    });
+
+    // Reset transaction but preserve personal defaults.
+
+    form.addEventListener("reset", () => {
+
+        rateEditVersion++;
+
+        setTimeout(() => {
+
+            $("extraDetails").open = false;
+            $("costDetails").open = false;
+
+            applySettings();
+
+            const cached = getCachedRate();
+
+            if (cached) {
+
+                applyExchangeRate(
+                    cached,
+                    "上次取得的參考匯率"
+                );
+
+            } else {
+
+                $("rate").value = 32.5;
+                $("rate").defaultValue = 32.5;
+
+                display(
+                    "rateStatus",
+                    "預設匯率僅供示範，請手動確認。"
+                );
+            }
+
+            calculate();
+
+        }, 0);
+    });
+}
+
+// ========================================
+// Initialization
+// ========================================
+
+function initialize() {
+
+    try {
+
+        bindEvents();
+
+        applySettings();
 
         const cached = getCachedRate();
 
@@ -706,30 +1080,34 @@ form.addEventListener("reset", () => {
 
         } else {
 
-            $("rateStatus").textContent =
-                "預設匯率僅供示範，請手動確認";
+            display(
+                "rateStatus",
+                "預設匯率僅供示範"
+            );
         }
 
-    }, 0);
-});
+        calculate();
 
-// STEP 004 初始化
+        window.tcboxReady = true;
 
-applySettings();
+        refreshExchangeRate();
 
-const initialRate = getCachedRate();
+        console.log(
+            "TCBox Calculator Build 1.0.4.1 initialized."
+        );
 
-if (initialRate) {
+    } catch (error) {
 
-    applyExchangeRate(
-        initialRate,
-        "上次取得的參考匯率"
-    );
+        console.error(
+            "TCBox initialization error:",
+            error
+        );
 
-} else {
-
-    $("rateStatus").textContent =
-        "預設匯率僅供示範";
+        display(
+            "rateStatus",
+            "初始化失敗，請重新整理網頁。"
+        );
+    }
 }
 
-refreshExchangeRate();
+initialize();
