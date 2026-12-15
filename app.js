@@ -1111,3 +1111,136 @@ function initialize() {
 }
 
 initialize();
+// ========================================
+// STEP 005 - PWA Registration
+// ========================================
+
+let pwaReady = false;
+
+function updatePwaStatus() {
+
+    const status =
+        document.getElementById("pwaStatus");
+
+    if (!status) return;
+
+    if (!navigator.onLine) {
+
+        status.textContent = pwaReady
+
+            ? "離線模式｜仍可使用成本計算功能"
+
+            : "目前離線｜離線快取尚未確認";
+
+        return;
+    }
+
+    status.textContent = pwaReady
+
+        ? "離線功能已就緒"
+
+        : "正在準備離線功能…";
+}
+
+async function registerServiceWorker() {
+
+    const status =
+        document.getElementById("pwaStatus");
+
+    if (!("serviceWorker" in navigator)) {
+
+        if (status) {
+
+            status.textContent =
+                "目前瀏覽器不支援離線安裝功能";
+        }
+
+        return;
+    }
+
+    try {
+
+        const registration =
+            await navigator.serviceWorker.register(
+
+                "./sw.js",
+
+                {
+                    scope: "./",
+                    updateViaCache: "none"
+                }
+
+            );
+
+        await navigator.serviceWorker.ready;
+
+        pwaReady = true;
+
+        updatePwaStatus();
+
+        // 開啟 App 時檢查是否有新版。
+
+        if (navigator.onLine) {
+
+            registration.update().catch(error => {
+
+                console.warn(
+                    "PWA update check:",
+                    error
+                );
+
+            });
+
+        }
+
+        console.log(
+            "TCBox PWA Build 1.0.5 ready."
+        );
+
+    } catch (error) {
+
+        console.warn(
+            "Service Worker registration:",
+            error
+        );
+
+        if (status) {
+
+            status.textContent =
+                "離線功能尚未就緒，請連線後重新整理。";
+        }
+    }
+}
+
+// ========================================
+// Network Status
+// ========================================
+
+window.addEventListener("online", () => {
+
+    updatePwaStatus();
+
+    // 恢復連線時檢查參考匯率。
+
+    if (
+        $("rateStatus").textContent.indexOf(
+            "手動輸入"
+        ) === -1
+    ) {
+
+        refreshExchangeRate();
+    }
+
+});
+
+window.addEventListener("offline", () => {
+
+    updatePwaStatus();
+
+});
+
+// ========================================
+// PWA Initialization
+// ========================================
+
+registerServiceWorker();
