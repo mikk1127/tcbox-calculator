@@ -7,8 +7,20 @@
     <meta name="theme-color" content="#164E3B">
     <meta name="description"
           content="TCBox 自購 vs 代購成本計算機">
+
     <title>TCBox Calculator</title>
+
     <link rel="stylesheet" href="./style.css?v=1.0.4.1">
+    <script>
+        window.addEventListener("error", function (event) {
+            if (window.tcboxReady) return;
+            const status = document.getElementById("rateStatus");
+            if (status) {
+                status.textContent =
+                    "程式載入異常，請重新整理網頁。";
+            }
+        }, true);
+    </script>
     <script src="./app.js?v=1.0.4.1" defer></script>
 </head>
 
@@ -18,19 +30,20 @@
     <header class="app-header">
         <h1>TCBox</h1>
         <p>Cost Calculator</p>
+
         <div class="header-actions">
-    <span>V1.0</span>
-    <button type="button" id="settingsButton"
-            aria-label="個人設定"
-            title="個人設定">
-        ⚙
-    </button>
-</div>
+            <span>V1.0</span>
+            <button type="button" id="settingsButton"
+                    aria-label="個人設定"
+                    title="個人設定">⚙</button>
+        </div>
     </header>
 
     <form id="calculator">
 
-        <section class="card">
+        <!-- 商品資訊 -->
+
+        <section class="card full-width">
             <label for="productName">商品名稱（選填）</label>
             <input id="productName" type="text"
                    placeholder="例如 Topps Chrome Mega Box">
@@ -38,13 +51,17 @@
             <div class="field">
                 <label for="quantity">購買盒數</label>
                 <div class="quantity-control">
-                    <button type="button" id="minus">−</button>
+                    <button type="button" id="minus"
+                            aria-label="減少盒數">−</button>
                     <input id="quantity" type="number"
                            min="1" step="1" value="1" required>
-                    <button type="button" id="plus">＋</button>
+                    <button type="button" id="plus"
+                            aria-label="增加盒數">＋</button>
                 </div>
             </div>
         </section>
+
+        <!-- 海外自購 -->
 
         <section class="card">
             <h2>海外自購</h2>
@@ -57,39 +74,93 @@
 
             <div class="field">
                 <label for="rate">美元匯率</label>
-            <div class="rate-control">
-                <input id="rate" type="number"
-                    min="0.01" step="any"
-                    value="32.5" required>
-                <button type="button" id="refreshRate"
-                    title="更新美元匯率"
-                    aria-label="更新美元匯率">
-            ↻
-        </button>
-    </div>
-</div>
+                <div class="rate-control">
+                    <input id="rate" type="number"
+                           min="0.01" step="any" value="32.5" required>
+                    <button type="button" id="refreshRate"
+                            aria-label="更新美元匯率"
+                            title="更新美元匯率">↻</button>
+                </div>
+            </div>
 
-<p id="rateStatus" class="rate-status" role="status">
-    正在準備匯率資料…
-</p>
+            <p id="rateStatus" class="rate-status" role="status">
+                正在準備匯率資料…
+            </p>
 
             <div class="field">
                 <label for="cardFee">刷卡手續費（%）</label>
                 <input id="cardFee" type="number"
-                       min="0" max="100" step="any" value="1.5" required>
+                       min="0" max="100" step="any"
+                       value="1.5" required>
             </div>
 
-            <div class="field">
-                <label for="weight">總計費重量（lb）</label>
-                <input id="weight" type="number"
-                       min="0" step="any" value="1" required>
+            <!-- 集運費 -->
+
+            <div class="shipping-section">
+                <h3>集運費計算</h3>
+
+                <label for="weightMode">重量計費模式</label>
+
+                <select id="weightMode">
+                    <option value="estimate">預估重量</option>
+                    <option value="actual">實際計費重量</option>
+                </select>
+
+                <div class="field">
+                    <label id="weightLabel" for="weight">
+                        包裹總重量（lb）
+                    </label>
+                    <input id="weight" type="number"
+                           min="0" step="any" value="1" required>
+                </div>
+
+                <div class="field">
+                    <label for="freight">
+                        集運基本費率（NT$/lb）
+                    </label>
+                    <input id="freight" type="number"
+                           min="0" step="any" value="170" required>
+                </div>
+
+                <div class="field">
+                    <label for="fuelFee">
+                        燃油附加費（NT$/lb）
+                    </label>
+                    <input id="fuelFee" type="number"
+                           min="0" step="any" value="10" required>
+                </div>
+
+                <div class="shipping-preview">
+                    <div class="detail-row">
+                        <span>計費重量</span>
+                        <strong id="billedWeight">—</strong>
+                    </div>
+
+                    <div class="detail-row">
+                        <span>每磅合計費率</span>
+                        <strong id="combinedFreight">—</strong>
+                    </div>
+
+                    <div class="shipping-total">
+                        <span>預估集運費</span>
+                        <strong id="shippingTotal">—</strong>
+                    </div>
+                </div>
+
+                <p id="weightHint" class="hint">
+                    預估模式採整磅進位，最低計費 1 lb。
+                </p>
+
+                <p id="weightWarning" class="warning" hidden></p>
+
+                <a class="small-link"
+                   href="https://www.buyandship.com.tw/shipping/pricing/"
+                   target="_blank" rel="noopener noreferrer">
+                    參考 Buy&Ship 官方運費說明
+                </a>
             </div>
 
-            <div class="field">
-                <label for="freight">集運費率（NT$/lb）</label>
-                <input id="freight" type="number"
-                       min="0" step="any" value="170" required>
-            </div>
+            <!-- 其他自購費用 -->
 
             <details id="extraDetails">
                 <summary>其他自購費用</summary>
@@ -97,55 +168,94 @@
                 <div class="field">
                     <label for="salesTax">海外消費稅（%）</label>
                     <input id="salesTax" type="number"
-                           min="0" max="100" step="any" value="0" required>
+                           min="0" max="100" step="any"
+                           value="0" required>
                 </div>
 
                 <div class="field">
-                    <label for="foreignShipping">海外境內運費（USD）</label>
+                    <label for="foreignShipping">
+                        海外境內運費（USD）
+                    </label>
                     <input id="foreignShipping" type="number"
                            min="0" step="any" value="0" required>
                 </div>
 
                 <div class="field">
-                    <label for="localShipping">台灣境內運費（NT$）</label>
+                    <label for="localShipping">
+                        台灣境內運費（NT$）
+                    </label>
                     <input id="localShipping" type="number"
                            min="0" step="any" value="0" required>
                 </div>
 
                 <div class="field">
-                    <label for="importFee">進口稅及其他（NT$）</label>
+                    <label for="importFee">
+                        進口稅及其他（NT$）
+                    </label>
                     <input id="importFee" type="number"
                            min="0" step="any" value="0" required>
                 </div>
             </details>
         </section>
 
-        <section class="card">
-            <h2>委託代購</h2>
+        <!-- 委託代購及個人偏好 -->
 
-            <div class="field">
-                <label for="agentPrice">單盒報價（NT$）</label>
-                <input id="agentPrice" type="number"
-                       min="0.01" step="any" value="2350" required>
-            </div>
+        <div class="right-column">
 
-            <div class="field">
-                <label for="agentShipping">台灣境內運費（NT$）</label>
-                <input id="agentShipping" type="number"
-                       min="0" step="any" value="60" required>
-            </div>
+            <section class="card">
+                <h2>委託代購</h2>
 
-            <div class="field">
-                <label for="agentOther">其他費用（NT$）</label>
-                <input id="agentOther" type="number"
-                       min="0" step="any" value="0" required>
-            </div>
-        </section>
+                <div class="field">
+                    <label for="agentPrice">單盒報價（NT$）</label>
+                    <input id="agentPrice" type="number"
+                           min="0.01" step="any"
+                           value="2350" required>
+                </div>
 
-        <section class="card">
+                <div class="field">
+                    <label for="agentShipping">
+                        台灣境內運費（NT$）
+                    </label>
+                    <input id="agentShipping" type="number"
+                           min="0" step="any" value="60" required>
+                </div>
+
+                <div class="field">
+                    <label for="agentOther">其他費用（NT$）</label>
+                    <input id="agentOther" type="number"
+                           min="0" step="any" value="0" required>
+                </div>
+
+                <p class="hint">
+                    單盒報價應包含代購服務費及海外集運費，
+                    避免重複計算。
+                </p>
+            </section>
+
+            <section class="card">
+                <h2>個人購買偏好</h2>
+
+                <div class="field">
+                    <label for="premium">可接受溢價（NT$）</label>
+                    <input id="premium" type="number"
+                           min="0" step="any" value="0" required>
+                </div>
+
+                <p class="hint">
+                    整筆訂單願意為代購便利性額外支付的金額，
+                    不列入實際自購成本。
+                </p>
+            </section>
+
+        </div>
+
+        <!-- 成本比較 -->
+
+        <section class="card full-width">
             <h2>成本比較</h2>
 
-            <p id="errorMessage" role="status" hidden>
+            <p id="errorMessage" class="warning"
+               role="status" hidden>
                 請輸入有效的價格、數量、匯率及費用。
             </p>
 
@@ -166,6 +276,7 @@
                 </div>
 
                 <div class="comparison">
+
                     <div class="bar-row">
                         <span>海外自購</span>
                         <div class="bar-track">
@@ -179,21 +290,63 @@
                             <div class="bar" id="agentBar"></div>
                         </div>
                     </div>
+
                 </div>
 
                 <div class="summary">
                     <p id="winner">—</p>
                     <strong id="difference">—</strong>
                     <p id="savingRate">—</p>
+                    <p id="averageDifference">—</p>
                 </div>
 
-                <div class="break-even">
-                    <span>代購單盒平衡報價</span>
-                    <strong id="breakEven">—</strong>
-                    <small id="averageDifference">—</small>
+                <!-- 報價門檻 -->
+
+                <div class="threshold-grid">
+
+                    <div class="threshold-box">
+                        <span>代購單盒平衡報價</span>
+                        <strong id="breakEven">—</strong>
+                        <small>不考慮個人溢價</small>
+                    </div>
+
+                    <div class="threshold-box">
+                        <span>可接受單盒報價</span>
+                        <strong id="acceptablePrice">—</strong>
+                        <small>包含個人可接受溢價</small>
+                    </div>
+
                 </div>
 
-                <details>
+                <!-- 購買建議 -->
+
+                <div class="decision-section">
+                    <h3>購買建議</h3>
+
+                    <div class="detail-row">
+                        <span>代購實際溢價</span>
+                        <strong id="actualPremium">—</strong>
+                    </div>
+
+                    <div class="detail-row">
+                        <span>個人可接受溢價</span>
+                        <strong id="allowedPremium">—</strong>
+                    </div>
+
+                    <div class="detail-row">
+                        <span>代購總成本接受上限</span>
+                        <strong id="acceptableTotal">—</strong>
+                    </div>
+
+                    <div class="decision-result" id="decisionBox">
+                        <strong id="decisionTitle">—</strong>
+                        <p id="decisionText">—</p>
+                    </div>
+                </div>
+
+                <!-- 成本計算明細 -->
+
+                <details id="costDetails">
                     <summary>成本計算明細</summary>
 
                     <div class="detail-row">
@@ -222,7 +375,17 @@
                     </div>
 
                     <div class="detail-row">
-                        <span>集運費用</span>
+                        <span>集運基本運費</span>
+                        <strong id="detailFreightBase">—</strong>
+                    </div>
+
+                    <div class="detail-row">
+                        <span>燃油附加費</span>
+                        <strong id="detailFuel">—</strong>
+                    </div>
+
+                    <div class="detail-row">
+                        <span>集運費合計</span>
                         <strong id="detailFreight">—</strong>
                     </div>
 
@@ -245,7 +408,8 @@
             </div>
         </section>
 
-        <button type="reset" class="reset-button">
+        <button type="reset"
+                class="reset-button full-width">
             重設計算機
         </button>
 
@@ -253,17 +417,21 @@
 
     <footer>
         <p>TCBox Calculator · V1.0</p>
+        <p>Build 1.0.4.1</p>
         <p>計算結果僅供參考，實際費用以相關收費為準。</p>
         <p>
             <a href="https://www.exchangerate-api.com"
-                target="_blank" rel="noopener noreferrer">
+               target="_blank" rel="noopener noreferrer">
                 Rates By Exchange Rate API
             </a>
-</p>
+        </p>
     </footer>
 
 </main>
-    <dialog id="settingsDialog">
+
+<!-- 個人設定 -->
+
+<dialog id="settingsDialog">
 
     <div class="dialog-header">
         <h2>個人設定</h2>
@@ -271,30 +439,28 @@
                 aria-label="關閉設定">×</button>
     </div>
 
-    <p class="settings-description">
-        常用費率會自動保存在目前的瀏覽器。
-    </p>
+    <p class="hint">設定將保存在目前的瀏覽器。</p>
 
     <div class="field">
-        <label for="settingCardFee">
-            刷卡手續費（%）
-        </label>
+        <label for="settingCardFee">刷卡手續費（%）</label>
         <input id="settingCardFee" type="number"
                min="0" max="100" step="any" required>
     </div>
 
     <div class="field">
-        <label for="settingFreight">
-            集運費率（NT$/lb）
-        </label>
+        <label for="settingFreight">集運費率（NT$/lb）</label>
         <input id="settingFreight" type="number"
                min="0" step="any" required>
     </div>
 
     <div class="field">
-        <label for="settingSalesTax">
-            海外消費稅（%）
-        </label>
+        <label for="settingFuelFee">燃油附加費（NT$/lb）</label>
+        <input id="settingFuelFee" type="number"
+               min="0" step="any" required>
+    </div>
+
+    <div class="field">
+        <label for="settingSalesTax">海外消費稅（%）</label>
         <input id="settingSalesTax" type="number"
                min="0" max="100" step="any" required>
     </div>
@@ -307,22 +473,29 @@
                min="0" step="any" required>
     </div>
 
+    <div class="field">
+        <label for="settingPremium">可接受溢價（NT$）</label>
+        <input id="settingPremium" type="number"
+               min="0" step="any" required>
+    </div>
+
     <p id="settingsStatus" role="status"></p>
 
     <button type="button" id="saveSettings"
-            class="primary-button">
-        儲存設定
-    </button>
+            class="primary-button">儲存設定</button>
 
     <button type="button" id="restoreSettings"
-            class="secondary-button">
-        恢復原廠設定
-    </button>
+            class="secondary-button">恢復原廠設定</button>
 
-    <p class="settings-description">
-        設定僅保存在此裝置的瀏覽器，
-        不會同步至其他裝置。
+    <p class="hint">
+        個人設定不會上傳或同步至其他裝置。
     </p>
-    </dialog>
+
+</dialog>
+
+<noscript>
+    本工具需要啟用 JavaScript 才能執行計算。
+</noscript>
+
 </body>
 </html>
