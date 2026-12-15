@@ -326,3 +326,196 @@ footer {
         width: 92px;
     }
 }
+/* STEP 004 - Header */
+
+.header-actions {
+    position: absolute;
+    top: 22px;
+    right: 20px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.header-actions span {
+    font-size: 12px;
+    opacity: 0.8;
+}
+
+#settingsButton {
+    width: 38px;
+    height: 38px;
+    border: 1px solid rgba(255,255,255,0.3);
+    border-radius: 10px;
+    background: rgba(255,255,255,0.1);
+    color: white;
+    font-size: 22px;
+}
+
+/* Exchange rate */
+
+.rate-control {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+.rate-control input {
+    width: 112px;
+}
+
+#refreshRate {
+    width: 36px;
+    height: 42px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: white;
+    color: var(--primary);
+    font-size: 23px;
+}
+
+#refreshRate:disabled {
+    opacity: 0.5;
+    cursor: wait;
+}
+
+.rate-status {
+    margin: -4px 0 12px;
+    color: var(--muted);
+    font-size: 11px;
+    text-align: right;
+    overflow-wrap: anywhere;
+}
+
+/* Settings dialog */
+
+#settingsDialog {
+    width: calc(100% - 32px);
+    max-width: 420px;
+    max-height: 85vh;
+    overflow-y: auto;
+    padding: 22px;
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    background: var(--surface);
+    color: var(--text);
+    box-shadow: 0 20px 60px rgba(0,0,0,0.15);
+}
+
+#settingsDialog::backdrop {
+    background: rgba(0,0,0,0.45);
+}
+
+.dialog-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.dialog-header h2 {
+    margin: 0;
+    color: var(--primary);
+    font-size: 20px;
+}
+
+#closeSettings {
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    font-size: 26px;
+    min-width: 36px;
+    min-height: 36px;
+}
+
+.settings-description {
+    color: var(--muted);
+    font-size: 13px;
+}
+
+#settingsStatus {
+    color: var(--primary);
+    font-size: 13px;
+}
+
+.primary-button,
+.secondary-button {
+    width: 100%;
+    padding: 12px;
+    margin-top: 8px;
+    border-radius: 10px;
+}
+
+.primary-button {
+    border: 1px solid var(--primary);
+    background: var(--primary);
+    color: white;
+}
+
+.secondary-button {
+    border: 1px solid var(--border);
+    background: white;
+    color: var(--muted);
+}
+
+footer a {
+    color: var(--muted);
+    text-decoration: underline;
+}
+
+/* Desktop responsive layout */
+
+@media (min-width: 768px) {
+
+    .app {
+        max-width: 920px;
+        padding: 24px;
+    }
+
+    #calculator {
+        display: grid;
+        grid-template-columns:
+            repeat(2, minmax(0, 1fr));
+        gap: 14px;
+        margin-top: 14px;
+        align-items: start;
+    }
+
+    #calculator > .card {
+        margin-top: 0;
+    }
+
+    #calculator > .card:nth-child(1),
+    #calculator > .card:nth-child(4),
+    #calculator > .reset-button {
+        grid-column: 1 / -1;
+    }
+
+    .result-box {
+        padding: 20px;
+    }
+
+    .result-box strong {
+        font-size: 28px;
+    }
+
+    .reset-button {
+        margin-top: 0;
+    }
+}
+
+@media (max-width: 360px) {
+
+    .rate-control input {
+        width: 92px;
+    }
+
+    #refreshRate {
+        width: 32px;
+    }
+
+    .header-actions {
+        gap: 8px;
+        right: 14px;
+    }
+}
